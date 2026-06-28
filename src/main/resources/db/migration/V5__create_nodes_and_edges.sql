@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS nodes (
+    id VARCHAR(255) PRIMARY KEY,
+    project_id UUID NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    x DOUBLE PRECISION NOT NULL,
+    y DOUBLE PRECISION NOT NULL,
+    width DOUBLE PRECISION,
+    height DOUBLE PRECISION,
+    data JSONB,
+    CONSTRAINT fk_nodes_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS edges (
+    id VARCHAR(255) PRIMARY KEY,
+    project_id UUID NOT NULL,
+    source VARCHAR(255) NOT NULL,
+    target VARCHAR(255) NOT NULL,
+    label VARCHAR(255),
+    CONSTRAINT fk_edges_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);

@@ -2,15 +2,24 @@ package com.simulator.backend.service;
 
 import com.simulator.backend.dto.ProjectRequest;
 import com.simulator.backend.dto.ProjectResponse;
+import com.simulator.backend.dto.CanvasDataDTO;
+import com.simulator.backend.dto.NodeDTO;
+import com.simulator.backend.dto.EdgeDTO;
+import com.simulator.backend.dto.PositionDTO;
 import com.simulator.backend.entity.Project;
 import com.simulator.backend.entity.User;
+import com.simulator.backend.entity.NodeEntity;
+import com.simulator.backend.entity.EdgeEntity;
 import com.simulator.backend.mapper.ProjectMapper;
 import com.simulator.backend.repository.ProjectRepository;
 import com.simulator.backend.repository.UserRepository;
+import com.simulator.backend.repository.NodeRepository;
+import com.simulator.backend.repository.EdgeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -24,6 +33,8 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final ProjectMapper projectMapper;
+    private final NodeRepository nodeRepository;
+    private final EdgeRepository edgeRepository;
 
     private User getAuthenticatedUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -75,5 +86,83 @@ public class ProjectService {
         }
         
         return project;
+    }
+
+    @Transactional
+    public void saveCanvas(UUID projectId, CanvasDataDTO data) {
+        Project project = getProjectIfOwner(projectId);
+
+        // Delete existing
+        nodeRepository.deleteByProjectId(projectId);
+        edgeRepository.deleteByProjectId(projectId);
+
+        // Save new nodes
+        if (data.getNodes() != null) {
+            List<NodeEntity> nodeEntities = data.getNodes().stream().map(dto -> {
+                NodeEntity entity = new NodeEntity();
+                entity.setId(dto.getId());
+                entity.setProject(project);
+                entity.setType(dto.getType());
+                entity.setX(dto.getPosition().getX());
+                entity.setY(dto.getPosition().getY());
+                entity.setWidth(dto.getWidth());
+                entity.setHeight(dto.getHeight());
+                entity.setData(dto.getData());
+                return entity;
+            }).collect(Collectors.toList());
+            nodeRepository.saveAll(nodeEntities);
+        }
+
+        // Save new edges
+        if (data.getEdges() != null) {
+            List<EdgeEntity> edgeEntities = data.getEdges().stream().map(dto -> {
+                EdgeEntity entity = new EdgeEntity();
+                entity.setId(dto.getId());
+                entity.setProject(project);
+                entity.setSource(dto.getSource());
+                entity.setTarget(dto.getTarget());
+                entity.setLabel(dto.getLabel());
+                return entity;
+            }).collect(Collectors.toList());
+            edgeRepository.saveAll(edgeEntities);
+        }
+    }
+
+    public CanvasDataDTO getCanvas(UUID projectId) {
+        Project project = getProjectIfOwner(projectId);
+
+        List<NodeEntity> nodeEntities = nodeRepository.findByProjectId(projectId);
+        List<EdgeEntity> edgeEntities = edgeRepository.findByProjectId(projectId);
+
+        List<NodeDTO> nodes = nodeEntities.stream().map(entity -> {
+            NodeDTO dto = new NodeDTO();
+            dto.setId(entity.getId());
+            dto.setType(entity.getType());
+            
+            PositionDTO pos = new PositionDTO();
+            pos.setX(entity.getX());
+            pos.setY(entity.getY());
+            dto.setPosition(pos);
+            
+            dto.setWidth(entity.getWidth());
+            dto.setHeight(entity.getHeight());
+            dto.setData(entity.getData());
+            return dto;
+        }).collect(Collectors.toList());
+
+        List<EdgeDTO> edges = edgeEntities.stream().map(entity -> {
+            EdgeDTO dto = new EdgeDTO();
+            dto.setId(entity.getId());
+            dto.setSource(entity.getSource());
+            dto.setTarget(entity.getTarget());
+            dto.setLabel(entity.getLabel());
+            return dto;
+        }).collect(Collectors.toList());
+
+        CanvasDataDTO canvasData = new CanvasDataDTO();
+        canvasData.setNodes(nodes);
+        canvasData.setEdges(edges);
+        
+        return canvasData;
     }
 }

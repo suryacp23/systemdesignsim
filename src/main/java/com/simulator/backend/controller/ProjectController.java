@@ -44,4 +44,15 @@ public class ProjectController {
         projectService.deleteProject(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{id}/canvas")
+    public ResponseEntity<Void> saveCanvas(@PathVariable UUID id, @RequestBody com.simulator.backend.dto.CanvasDataDTO data) {
+        projectService.saveCanvas(id, data);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/{id}/canvas")
+    public ResponseEntity<com.simulator.backend.dto.CanvasDataDTO> getCanvas(@PathVariable UUID id) {
+        return ResponseEntity.ok(projectService.getCanvas(id));
+    }
 }
