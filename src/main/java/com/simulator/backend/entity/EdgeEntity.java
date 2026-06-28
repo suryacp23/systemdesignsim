@@ -22,4 +22,12 @@ public class EdgeEntity {
     private String target;
 
     private String label;
+
+    @Column(name = "source_handle")
+    private String sourceHandle;
+
+    @Column(name = "target_handle")
+    private String targetHandle;
+
+    private String type;
 }

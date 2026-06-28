@@ -122,6 +122,9 @@ public class ProjectService {
                 entity.setSource(dto.getSource());
                 entity.setTarget(dto.getTarget());
                 entity.setLabel(dto.getLabel());
+                entity.setSourceHandle(dto.getSourceHandle());
+                entity.setTargetHandle(dto.getTargetHandle());
+                entity.setType(dto.getType());
                 return entity;
             }).collect(Collectors.toList());
             edgeRepository.saveAll(edgeEntities);
@@ -156,6 +159,9 @@ public class ProjectService {
             dto.setSource(entity.getSource());
             dto.setTarget(entity.getTarget());
             dto.setLabel(entity.getLabel());
+            dto.setSourceHandle(entity.getSourceHandle());
+            dto.setTargetHandle(entity.getTargetHandle());
+            dto.setType(entity.getType());
             return dto;
         }).collect(Collectors.toList());
 
