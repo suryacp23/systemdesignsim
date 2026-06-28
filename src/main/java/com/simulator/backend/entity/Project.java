@@ -1,9 +1,12 @@
 package com.simulator.backend.entity;
 
+import com.simulator.backend.dto.DiagramDTO;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -34,4 +37,8 @@ public class Project {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "diagram_json", columnDefinition = "jsonb")
+    private DiagramDTO diagramJson;
 }

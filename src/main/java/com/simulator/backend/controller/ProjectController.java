@@ -45,14 +45,14 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    @PutMapping("/{id}/canvas")
-    public ResponseEntity<Void> saveCanvas(@PathVariable UUID id, @RequestBody com.simulator.backend.dto.CanvasDataDTO data) {
-        projectService.saveCanvas(id, data);
-        return ResponseEntity.ok().build();
+    @PutMapping("/{id}/diagram")
+    public ResponseEntity<java.util.Map<String, String>> saveDiagram(@PathVariable UUID id, @RequestBody com.simulator.backend.dto.DiagramDTO data) {
+        projectService.saveDiagram(id, data);
+        return ResponseEntity.ok(java.util.Map.of("message", "Diagram saved successfully"));
     }
 
-    @GetMapping("/{id}/canvas")
-    public ResponseEntity<com.simulator.backend.dto.CanvasDataDTO> getCanvas(@PathVariable UUID id) {
-        return ResponseEntity.ok(projectService.getCanvas(id));
+    @GetMapping("/{id}/diagram")
+    public ResponseEntity<com.simulator.backend.dto.DiagramDTO> getDiagram(@PathVariable UUID id) {
+        return ResponseEntity.ok(projectService.getDiagram(id));
     }
 }
