@@ -1,0 +1,9 @@
+# Copy environment values before running the backend locally.
+# Generate a 256-bit base64 JWT secret, e.g.: openssl rand -base64 32
+DB_URL=jdbc:postgresql://localhost:5432/sysdesignlab
+DB_USERNAME=postgres
+DB_PASSWORD=change-me
+JWT_SECRET=replace-with-base64-encoded-256-bit-secret
+JWT_EXPIRATION=86400000
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+SANDBOX_ENABLED=false

@@ -1,5 +1,6 @@
 package com.simulator.backend.controller;
 
+import com.simulator.backend.dto.DiagramDTO;
 import com.simulator.backend.dto.ProjectRequest;
 import com.simulator.backend.dto.ProjectResponse;
 import com.simulator.backend.service.ProjectService;
@@ -7,9 +8,17 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -21,7 +30,7 @@ public class ProjectController {
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(@Valid @RequestBody ProjectRequest request) {
-        return new ResponseEntity<>(projectService.createProject(request), HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(projectService.createProject(request));
     }
 
     @GetMapping
@@ -35,7 +44,10 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ProjectResponse> updateProject(@PathVariable UUID id, @Valid @RequestBody ProjectRequest request) {
+    public ResponseEntity<ProjectResponse> updateProject(
+            @PathVariable UUID id,
+            @Valid @RequestBody ProjectRequest request
+    ) {
         return ResponseEntity.ok(projectService.updateProject(id, request));
     }
 
@@ -46,13 +58,16 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}/diagram")
-    public ResponseEntity<java.util.Map<String, String>> saveDiagram(@PathVariable UUID id, @RequestBody com.simulator.backend.dto.DiagramDTO data) {
+    public ResponseEntity<Map<String, String>> saveDiagram(
+            @PathVariable UUID id,
+            @Valid @RequestBody DiagramDTO data
+    ) {
         projectService.saveDiagram(id, data);
-        return ResponseEntity.ok(java.util.Map.of("message", "Diagram saved successfully"));
+        return ResponseEntity.ok(Map.of("message", "Diagram saved successfully"));
     }
 
     @GetMapping("/{id}/diagram")
-    public ResponseEntity<com.simulator.backend.dto.DiagramDTO> getDiagram(@PathVariable UUID id) {
+    public ResponseEntity<DiagramDTO> getDiagram(@PathVariable UUID id) {
         return ResponseEntity.ok(projectService.getDiagram(id));
     }
 }
