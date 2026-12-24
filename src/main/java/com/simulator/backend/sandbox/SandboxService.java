@@ -2,6 +2,8 @@ package com.simulator.backend.sandbox;
 
 import com.simulator.backend.exception.ResourceNotFoundException;
 import jakarta.annotation.PreDestroy;
+import org.springframework.context.event.EventListener;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,6 +12,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -46,6 +51,9 @@ public class SandboxService {
     private static final int MAX_GLOBAL_ACTIVE_RUNS = 2;
     private static final long SANDBOX_TTL_SECONDS = 120L;
     private static final int MAX_LOGS = 40;
+    private static final long SWEEP_INTERVAL_SECONDS = 30L;
+    private static final Duration FORGET_AFTER = Duration.ofMinutes(10);
+    private static final Pattern RUN_ID = Pattern.compile("sim-[0-9a-f]{10}");
 
     private final SandboxManifestGenerator generator;
     private final boolean sandboxEnabled;
@@ -62,6 +70,77 @@ public class SandboxService {
     ) {
         this.generator = generator;
         this.sandboxEnabled = sandboxEnabled;
+    }
+
+    /**
+     * Removes expired containers now and every 30 seconds. The timer of a run is lost when the
+     * backend restarts, so this goes by the label on the containers, not by what is in memory.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    void startSweeping() {
+        if (sandboxEnabled) {
+            reaper.scheduleWithFixedDelay(this::sweepExpired, 0, SWEEP_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    private void sweepExpired() {
+        try {
+            String label = SandboxManifestGenerator.EXPIRES_LABEL;
+            // Backticks, not double quotes: on Windows, Java drops double quotes inside an argument.
+            Process process = new ProcessBuilder(
+                    "docker", "ps", "-a", "--filter", "label=" + label,
+                    "--format", "{{.Label `com.docker.compose.project`}} {{.Label `" + label + "`}}"
+            ).redirectErrorStream(true).start();
+            List<String> lines;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                lines = reader.lines().toList();
+            }
+            if (process.waitFor() != 0) {
+                throw new IOException("docker ps failed: " + String.join(" ", lines));
+            }
+            for (String runId : expiredRunIds(lines, Instant.now())) {
+                log.info("Removing expired sandbox {}", runId);
+                SandboxRun run = runs.get(runId);
+                if (run != null) {
+                    teardownRun(run, "Auto-stopped after " + SANDBOX_TTL_SECONDS + "s TTL.");
+                } else {
+                    removeProject(runId);
+                }
+            }
+            Instant cutoff = Instant.now().minus(FORGET_AFTER);
+            runs.values().removeIf(run -> run.cleanedUp && run.expiresAt.isBefore(cutoff));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (Exception ex) {
+            // An exception would cancel the schedule, and Docker may only be stopped for a moment.
+            log.warn("Could not check for expired sandboxes: {}", ex.getMessage());
+        }
+    }
+
+    /** Removes the containers and network of a run that this backend no longer remembers. */
+    private void removeProject(String runId) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("docker", "compose", "-p", runId, "down", "-v", "--remove-orphans")
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        if (!process.waitFor(90, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+        }
+    }
+
+    /** Reads lines of "project expiry" and returns the runs whose time is up. */
+    static Set<String> expiredRunIds(List<String> lines, Instant now) {
+        Set<String> expired = new LinkedHashSet<>();
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            boolean valid = parts.length == 2
+                    && RUN_ID.matcher(parts[0]).matches()
+                    && parts[1].matches("\\d{1,12}");
+            if (valid && Long.parseLong(parts[1]) <= now.getEpochSecond()) {
+                expired.add(parts[0]);
+            }
+        }
+        return expired;
     }
 
     public Map<String, Object> checkHealth() {
@@ -82,7 +161,8 @@ public class SandboxService {
         );
     }
 
-    public SandboxStatusResponse startRun(String ownerEmail, SandboxRunRequest request) {
+    /** Synchronized, so two requests at once cannot both pass the limits below. */
+    public synchronized SandboxStatusResponse startRun(String ownerEmail, SandboxRunRequest request) {
         if (!sandboxEnabled) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
@@ -111,6 +191,11 @@ public class SandboxService {
                     "You already have an active sandbox run. Stop it before starting another."
             );
         }
+
+        // The containers of a finished run stay up for a while, for their logs, but not beside a new run.
+        runs.values().stream()
+                .filter(r -> r.ownerEmail.equals(ownerEmail) && !r.cleanedUp)
+                .forEach(r -> teardownRun(r, "Replaced by a new run."));
 
         int hostPort = findFreePort();
         SandboxBundle bundle = generator.generate(request, hostPort);
@@ -211,7 +296,8 @@ public class SandboxService {
                 Files.writeString(workDir.resolve(entry.getKey()), entry.getValue(), StandardCharsets.UTF_8);
             }
             Files.writeString(workDir.resolve("mock-api.js"), bundle.mockApiJs(), StandardCharsets.UTF_8);
-            Files.writeString(workDir.resolve(".env"), bundle.envFile(), StandardCharsets.UTF_8);
+            String expiry = SandboxManifestGenerator.EXPIRES_ENV + "=" + run.expiresAt.getEpochSecond() + "\n";
+            Files.writeString(workDir.resolve(".env"), bundle.envFile() + expiry, StandardCharsets.UTF_8);
 
             run.state = "STARTING";
             run.message = "Starting containers via docker compose up -d...";

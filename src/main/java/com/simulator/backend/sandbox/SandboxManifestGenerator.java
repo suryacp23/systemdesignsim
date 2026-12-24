@@ -31,6 +31,10 @@ public class SandboxManifestGenerator {
     private static final String IMG_POSTGRES = "postgres:16-alpine";
     private static final String IMG_RABBITMQ = "rabbitmq:3.13-management-alpine";
 
+    /** Label with the time (epoch seconds) after which a container may be removed. */
+    static final String EXPIRES_LABEL = "syssim.expires-at";
+    static final String EXPIRES_ENV = "SIM_EXPIRES_AT";
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private static final String MOCK_API_SCRIPT = loadMockApiScript();
@@ -129,7 +133,9 @@ public class SandboxManifestGenerator {
                         .append("      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}\n")
                         .append("      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}\n")
                         .append("    healthcheck:\n")
-                        .append("      test: [\"CMD\", \"rabbitmq-diagnostics\", \"-q\", \"check_port_connectivity\"]\n")
+                        // Not rabbitmq-diagnostics: run as root before the server is up, it creates an
+                        // .erlang.cookie the server may not read, and the server then crashes.
+                        .append("      test: [\"CMD\", \"nc\", \"-z\", \"127.0.0.1\", \"5672\"]\n")
                         .append("      interval: 8s\n")
                         .append("      timeout: 5s\n")
                         .append("      retries: 10\n");
@@ -168,6 +174,9 @@ public class SandboxManifestGenerator {
                 }
             }
 
+            // Lets the clean-up find this container even after the backend has restarted.
+            compose.append("    labels:\n")
+                    .append("      ").append(EXPIRES_LABEL).append(": \"${").append(EXPIRES_ENV).append("}\"\n");
             compose.append("    cpus: ").append(cpus).append('\n')
                     .append("    mem_limit: ").append(memMb).append("m\n")
                     .append("    pids_limit: 128\n")
@@ -281,8 +290,8 @@ public class SandboxManifestGenerator {
                 case "loadBalancer", "cdn" -> urls.add("http://" + tName + ":80/");
                 case "redis" -> urls.add("redis://" + tName + ":6379");
                 case "database" -> urls.add("pg://" + tName + ":5432");
-                case "queue" -> urls.add("amqp://" + tName + ":5672");
-                case "kafka" -> urls.add(tName + ":9092");
+                // Kafka nodes run as RabbitMQ here, because a Kafka broker needs too much memory.
+                case "queue", "kafka" -> urls.add("amqp://" + tName + ":5672");
                 default -> { }
             }
         }

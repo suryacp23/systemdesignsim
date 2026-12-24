@@ -5,6 +5,7 @@ import com.simulator.backend.dto.EdgeDTO;
 import com.simulator.backend.dto.NodeDTO;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -99,6 +100,51 @@ class SandboxManifestGeneratorTest {
         assertThat(bundle.composeYaml())
                 .contains("./nginx-edge-cdn.conf:/etc/nginx/nginx.conf:ro")
                 .contains("./nginx-global-lb.conf:/etc/nginx/nginx.conf:ro");
+    }
+
+    @Test
+    void runsKafkaAsRabbitMqAndPointsTheApiAtItsRealPort() {
+        DiagramDTO diagram = new DiagramDTO();
+        diagram.setNodes(List.of(
+                node("c1", "client", "Client", null, null),
+                node("a1", "api", "Orders API", null, 10),
+                node("k1", "kafka", "Events", null, null)
+        ));
+        diagram.setEdges(List.of(edge("e1", "c1", "a1"), edge("e2", "a1", "k1")));
+
+        String compose = generator.generate(
+                new SandboxRunRequest("Events", diagram, 5, 2, "roundRobin", 0, 0), 18080).composeYaml();
+
+        assertThat(compose)
+                .contains("DOWNSTREAM_URLS: \"amqp://events:5672\"")
+                .doesNotContain("9092")
+                .doesNotContain("rabbitmq-diagnostics");
+    }
+
+    @Test
+    void everyContainerCarriesItsExpiryTime() {
+        DiagramDTO diagram = new DiagramDTO();
+        diagram.setNodes(List.of(node("a1", "api", "API", null, 10), node("d1", "database", "DB", null, null)));
+        diagram.setEdges(List.of(edge("e1", "a1", "d1")));
+
+        String compose = generator.generate(
+                new SandboxRunRequest("Labels", diagram, 5, 2, "roundRobin", 0, 0), 18080).composeYaml();
+
+        assertThat(compose.split("syssim.expires-at: \"\\$\\{SIM_EXPIRES_AT}\"", -1)).hasSize(3);
+    }
+
+    @Test
+    void sweepsOnlyExpiredSandboxesOfThisApp() {
+        Instant now = Instant.ofEpochSecond(1_000);
+        assertThat(SandboxService.expiredRunIds(List.of(
+                "sim-0123456789 999",
+                "sim-0123456789 999",
+                "sim-aaaaaaaaaa 1001",
+                "someone-elses-project 1",
+                "sim-bbbbbbbbbb",
+                "sim-cccccccccc soon",
+                ""
+        ), now)).containsExactly("sim-0123456789");
     }
 
     @Test
