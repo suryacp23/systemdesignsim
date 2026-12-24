@@ -97,7 +97,7 @@ Send the token from the login as `Authorization: Bearer <token>`.
 | GET | `/api/projects` | Your projects | Yes |
 | POST | `/api/projects` | Create one: `title` (3 to 100 characters), `description` | Yes |
 | GET, PUT, DELETE | `/api/projects/{id}` | Read, rename or delete one | Yes |
-| GET, PUT | `/api/projects/{id}/diagram` | Read or save its diagram: `nodes`, `edges` | Yes |
+| GET, PUT | `/api/projects/{id}/diagram` | Read or save its diagram: `nodes`, `edges`, `settings` | Yes |
 | GET | `/api/sandbox/health` | Is Real Docker switched on, and is Docker running? | Yes |
 | POST | `/api/sandbox/run` | Start a run | Yes |
 | GET | `/api/sandbox/{runId}` | State and results | Yes |
