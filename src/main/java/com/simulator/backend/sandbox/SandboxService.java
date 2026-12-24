@@ -220,7 +220,7 @@ public class SandboxService {
             int upExit = runCommand(
                     workDir,
                     run,
-                    "docker", "compose", "-p", run.runId, "-f", "docker-compose.yml", "up", "-d"
+                    "docker", "compose", "-p", run.runId, "-f", "docker-compose.yml", "up", "-d", "--wait", "--wait-timeout", "60"
             );
             if (upExit != 0 || run.cancelled) {
                 if (!run.cancelled) {

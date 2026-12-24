@@ -3,8 +3,12 @@ package com.simulator.backend.sandbox;
 import com.simulator.backend.dto.DiagramDTO;
 import com.simulator.backend.dto.EdgeDTO;
 import com.simulator.backend.dto.NodeDTO;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -29,74 +33,16 @@ public class SandboxManifestGenerator {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private static final String MOCK_API_SCRIPT = """
-            const http = require('node:http');
-            const net = require('node:net');
+    private static final String MOCK_API_SCRIPT = loadMockApiScript();
 
-            const port = Number(process.env.PORT || 8080);
-            const serviceName = process.env.SERVICE_NAME || 'api';
-            const delayMs = Number(process.env.PROCESSING_TIME_MS || 20);
-            const errorRate = Number(process.env.ERROR_RATE || 0);
-            const downstreamUrls = (process.env.DOWNSTREAM_URLS || '')
-              .split(',')
-              .map((u) => u.trim())
-              .filter(Boolean);
-
-            function probeTcp(host, targetPort, timeoutMs = 400) {
-              return new Promise((resolve) => {
-                const socket = net.createConnection({ host, port: targetPort });
-                const done = (ok) => { socket.destroy(); resolve(ok); };
-                socket.setTimeout(timeoutMs);
-                socket.once('connect', () => done(true));
-                socket.once('timeout', () => done(false));
-                socket.once('error', () => done(false));
-              });
-            }
-
-            async function callDownstream(urlStr) {
-              if (urlStr.startsWith('http://') || urlStr.startsWith('https://')) {
-                const res = await fetch(urlStr, { signal: AbortSignal.timeout(2000) });
-                return { target: urlStr, ok: res.ok, status: res.status };
-              }
-              const [host, rawPort] = urlStr.split(':');
-              const ok = await probeTcp(host, Number(rawPort || 80));
-              return { target: urlStr, ok, status: ok ? 200 : 503 };
-            }
-
-            const server = http.createServer(async (req, res) => {
-              if (req.url === '/health') {
-                res.writeHead(200, { 'content-type': 'application/json' });
-                res.end(JSON.stringify({ status: 'ok', service: serviceName }));
-                return;
-              }
-              const reqStart = Date.now();
-              await new Promise((r) => setTimeout(r, delayMs));
-              if (Math.random() < errorRate) {
-                console.log(`[${new Date().toISOString()}] ${req.method} ${req.url} -> 503 (${Date.now() - reqStart}ms) simulated_failure`);
-                res.writeHead(503, { 'content-type': 'application/json' });
-                res.end(JSON.stringify({ error: 'simulated_failure', service: serviceName }));
-                return;
-              }
-              const results = [];
-              for (const url of downstreamUrls) {
-                try {
-                  results.push(await callDownstream(url));
-                } catch (err) {
-                  results.push({ target: url, ok: false, error: String(err.message || err) });
-                }
-              }
-              const failed = results.some((r) => !r.ok);
-              const status = failed ? 502 : 200;
-              const summary = results.map((r) => `${r.target}:${r.status || 'ERR'}`).join(',');
-              console.log(`[${new Date().toISOString()}] ${req.method} ${req.url} -> ${status} (${Date.now() - reqStart}ms)${summary ? ` downstream=[${summary}]` : ''}`);
-              res.writeHead(status, { 'content-type': 'application/json' });
-              res.end(JSON.stringify({ service: serviceName, delayMs, downstream: results }));
-            });
-
-            server.listen(port, '0.0.0.0', () => {
-              console.log(`${serviceName} listening on :${port}`);
-            });
-            """;
+    private static String loadMockApiScript() {
+        ClassPathResource resource = new ClassPathResource("sandbox/mock-api.js");
+        try {
+            return resource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Failed to load classpath resource sandbox/mock-api.js", ex);
+        }
+    }
 
     public SandboxBundle generate(SandboxRunRequest request, int hostPort) {
         DiagramDTO diagram = request.diagram();
@@ -183,7 +129,7 @@ public class SandboxManifestGenerator {
                         .append("      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}\n")
                         .append("      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}\n")
                         .append("    healthcheck:\n")
-                        .append("      test: [\"CMD\", \"rabbitmq-diagnostics\", \"-q\", \"ping\"]\n")
+                        .append("      test: [\"CMD\", \"rabbitmq-diagnostics\", \"-q\", \"check_port_connectivity\"]\n")
                         .append("      interval: 8s\n")
                         .append("      timeout: 5s\n")
                         .append("      retries: 10\n");
@@ -207,6 +153,11 @@ public class SandboxManifestGenerator {
                             .append("      PROCESSING_TIME_MS: \"").append(delayMs).append("\"\n")
                             .append("      ERROR_RATE: \"").append(String.format(Locale.US, "%.2f", errorRate)).append("\"\n")
                             .append("      DOWNSTREAM_URLS: \"").append(downstream).append("\"\n")
+                            .append("      POSTGRES_USER: ${POSTGRES_USER}\n")
+                            .append("      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}\n")
+                            .append("      POSTGRES_DB: ${POSTGRES_DB}\n")
+                            .append("      RABBITMQ_USER: ${RABBITMQ_USER}\n")
+                            .append("      RABBITMQ_PASS: ${RABBITMQ_PASS}\n")
                             .append("      PORT: \"8080\"\n")
                             .append("    volumes:\n")
                             .append("      - ./mock-api.js:/app/mock-api.js:ro\n");
@@ -328,9 +279,10 @@ public class SandboxManifestGenerator {
             switch (nodeType(target)) {
                 case "api" -> urls.add("http://" + tName + ":8080/");
                 case "loadBalancer", "cdn" -> urls.add("http://" + tName + ":80/");
-                case "redis" -> urls.add(tName + ":6379");
-                case "database" -> urls.add(tName + ":5432");
-                case "queue", "kafka" -> urls.add(tName + ":5672");
+                case "redis" -> urls.add("redis://" + tName + ":6379");
+                case "database" -> urls.add("pg://" + tName + ":5432");
+                case "queue" -> urls.add("amqp://" + tName + ":5672");
+                case "kafka" -> urls.add(tName + ":9092");
                 default -> { }
             }
         }

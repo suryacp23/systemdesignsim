@@ -79,15 +79,17 @@ The application starts on `http://localhost:8080`.
 
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Register new user | No |
-| `POST` | `/api/auth/login` | Login and obtain JWT token | No |
-| `GET` | `/api/auth/profile` | Get current user profile | Yes (Bearer Token) |
+| `POST` | `/auth/register` | Register new user | No |
+| `POST` | `/auth/login` | Login and obtain JWT token | No |
+| `GET` | `/me` | Get current user profile | Yes (Bearer Token) |
 | `GET` | `/api/projects` | List all user projects | Yes |
 | `POST` | `/api/projects` | Create a new project | Yes |
 | `GET` | `/api/projects/{id}` | Get project and diagram details | Yes |
 | `PUT` | `/api/projects/{id}` | Update project metadata / diagram | Yes |
 | `DELETE` | `/api/projects/{id}` | Delete a project | Yes |
-| `GET` | `/api/health` | Health check endpoint | No |
+| `GET` / `PUT` | `/api/projects/{id}/diagram` | Load or save the diagram | Yes |
+| `POST` | `/api/sandbox/run` | Run the design as Docker containers (needs `SANDBOX_ENABLED=true`) | Yes |
+| `GET` | `/health` | Health check endpoint | No |
 
 ---
 
