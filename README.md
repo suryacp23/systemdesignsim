@@ -10,7 +10,8 @@ This service does two things:
    them real HTTP requests, and measures the result.
 
 The simulation itself runs in the browser, not here. To learn what the app does, read the
-[user guide](https://github.com/suryacp23/syssimfrontend/blob/main/docs/USER_GUIDE.md).
+[user guide](https://github.com/suryacp23/syssimfrontend/blob/main/docs/USER_GUIDE.md). For how both parts
+are built, read the [architecture](https://github.com/suryacp23/syssimfrontend/blob/main/docs/ARCHITECTURE.md).
 
 Built with Java 17, Spring Boot 4, Spring Security, Spring Data JPA, Flyway and PostgreSQL.
 
