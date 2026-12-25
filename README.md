@@ -176,7 +176,7 @@ src/main/
     └── sandbox/      The small API server used in Real Docker runs
 ```
 
-To change the database, add a new `V8__what_it_does.sql` to `db/migration/`. Never edit an older one:
+To change the database, add a new `V9__what_it_does.sql` to `db/migration/`. Never edit an older one:
 Flyway refuses to start when a migration it already ran has changed.
 
 ## Problems and answers
